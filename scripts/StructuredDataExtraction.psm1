@@ -7,10 +7,11 @@
 function Get-HelpText {
     param(
         [string]   $Tool,
-        [string[]] $SubcommandPath   # empty for the root command
+        [string[]] $SubcommandPath,  # empty for the root command
+        [string]   $HelpFlag
     )
 
-    $helpArgs = $SubcommandPath.Count -gt 0 ? $SubcommandPath + '--help' : , '--help'
+    $helpArgs = $SubcommandPath.Count -gt 0 ? $SubcommandPath + $HelpFlag : , $HelpFlag
 
     # Capture both stdout and stderr; many tools write help to stderr
     $output = & $Tool @helpArgs 2>&1
@@ -53,6 +54,7 @@ function Invoke-Extract {
         [object]   $Config,
         [string[]] $CommandPath,
         [int]      $Depth,
+        [string]   $HelpFlag,
         [switch]   $Force
     )
 
@@ -84,7 +86,7 @@ function Invoke-Extract {
         if ($null -eq $data) {
             Write-Host "- Extracting: $displayPath" -ForegroundColor Green
 
-            $helpText = Get-HelpText -Tool $Tool -SubcommandPath $cmdPath
+            $helpText = Get-HelpText -Tool $Tool -SubcommandPath $cmdPath -HelpFlag $HelpFlag
             if ([string]::IsNullOrWhiteSpace($helpText)) {
                 Write-Warning "No help output for: $displayPath — skipping."
                 continue
@@ -133,7 +135,7 @@ function Invoke-Extract {
     Recursively extracts CLI command metadata to structured JSON files.
 
 .DESCRIPTION
-    For each command and discovered subcommand, invokes the tool with --help,
+    For each command and discovered subcommand, invokes the tool with its help flag,
     normalizes the output to the CLI command JSON schema using the
     StructuredDataExtraction module, and saves one JSON file per command in a
     hierarchical folder layout:
@@ -159,8 +161,20 @@ function Invoke-Extract {
     A StructuredDataConfig object from Set-StructuredDataConfig. If omitted, the
     built-in CLI command schema (schema\cli-command-schema.json) is used.
 
+.PARAMETER CustomPrompt
+    Replaces the bundled extraction prompt while retaining the built-in CLI command
+    schema. Cannot be combined with DataConfig. If omitted, the bundled prompt is
+    used. The bundled prompt file must exist even when a custom prompt is supplied.
+
 .PARAMETER MaxDepth
     Maximum subcommand recursion depth. Default: 10.
+
+.PARAMETER HelpFlag
+    Help argument used for the root command and every subcommand. Defaults to
+    '-h' for git (including git.exe and full paths), and '--help' for other tools.
+    An explicit value overrides the default. Git's short help avoids opening a
+    browser, but contains less detail than the full manual and its root help lists
+    only common commands.
 
 .PARAMETER Force
     Overwrite existing JSON files. By default, already-extracted files are skipped
@@ -181,9 +195,18 @@ function Invoke-Extract {
     $config = Set-StructuredDataConfig -SchemaFile .\schema\cli-command-schema.json `
                                        -Prompt 'Focus on extracting all option aliases.'
     Invoke-CLIMetadataExtraction -ToolName az -OutputDir .\metadata -DataConfig $config
+
+.EXAMPLE
+    # Use a custom prompt with the built-in schema
+    $prompt = Get-Content .\git-prompt.md -Raw
+    Invoke-CLIMetadataExtraction -ToolName git -OutputDir .\metadata -CustomPrompt $prompt
+
+.EXAMPLE
+    # Override the help flag for a tool that uses short help
+    Invoke-CLIMetadataExtraction -ToolName mytool -OutputDir .\metadata -HelpFlag '-h'
 #>
 function Invoke-CLIMetadataExtraction {
-    [CmdletBinding(SupportsShouldProcess)]
+    [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName = 'Default')]
     param(
         [Parameter(Mandatory)]
         [string]$ToolName,
@@ -191,16 +214,29 @@ function Invoke-CLIMetadataExtraction {
         [Parameter(Mandatory)]
         [string]$OutputDir,
 
-        [Parameter()]
+        [Parameter(ParameterSetName = 'Default')]
+        [ValidateNotNull()]
         [object]$DataConfig,
+
+        [Parameter(ParameterSetName = 'CustomPrompt')]
+        [ValidateNotNullOrEmpty()]
+        [string]$CustomPrompt,
 
         [Parameter()]
         [ValidateRange(1, 50)]
         [int]$MaxDepth = 10,
 
         [Parameter()]
+        [ValidateNotNullOrEmpty()]
+        [string]$HelpFlag,
+
+        [Parameter()]
         [switch]$Force
     )
+
+    if (-not $HelpFlag) {
+        $HelpFlag = ([IO.Path]::GetFileNameWithoutExtension($ToolName) -eq 'git') ? '-h' : '--help'
+    }
 
     # Build a default DataConfig from the bundled CLI schema if none was supplied
     if (-not $DataConfig) {
@@ -213,7 +249,7 @@ function Invoke-CLIMetadataExtraction {
             throw "CLI prompt not found at '$promptFile'. Provide -DataConfig explicitly."
         }
 
-        $prompt = Get-Content -Path $promptFile -Raw
+        $prompt = $CustomPrompt ? $CustomPrompt : (Get-Content -Path $promptFile -Raw)
         $DataConfig = Set-StructuredDataConfig `
             -SchemaFile $schemaFile `
             -SchemaName 'cli-command-schema' `
@@ -234,6 +270,7 @@ function Invoke-CLIMetadataExtraction {
         -Config $DataConfig `
         -CommandPath @() `
         -Depth $MaxDepth `
+        -HelpFlag $HelpFlag `
         -Force:$Force
 
     Write-Host "`nExtraction complete. Output: $(Join-Path $OutputDir $ToolName)" -ForegroundColor Green
