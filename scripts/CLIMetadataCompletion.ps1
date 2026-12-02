@@ -87,7 +87,7 @@ function CompleteOptions($metadata, [string]$prefix) {
                 [System.Management.Automation.CompletionResult]::new(
                     $name, $name,
                     [System.Management.Automation.CompletionResultType]::ParameterName,
-                    $opt.Description
+                    ([string]::IsNullOrWhiteSpace($opt.Description) ? $name : $opt.Description)
                 )
             }
         }
@@ -182,7 +182,7 @@ if (-not (Test-Path $MetadataDir)) {
                 [System.Management.Automation.CompletionResult]::new(
                     $sub.Name, $sub.Name,
                     [System.Management.Automation.CompletionResultType]::ParameterValue,
-                    $sub.Description
+                    ([string]::IsNullOrWhiteSpace($sub.Description) ? $sub.Name : $sub.Description)
                 )
             }
         }
