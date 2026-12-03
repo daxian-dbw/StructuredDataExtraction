@@ -329,9 +329,9 @@ $config = Set-StructuredDataConfig -Schema $schema -Prompt "Use null for any fie
 
 ```powershell
 # Extract from multiple files
-Get-ChildItem .\logs\*.txt | Get-Content -Raw | ForEach-Object {
-    Get-StructuredData -InputText $_ -DataConfig $config
-} | ConvertFrom-Json
+Get-ChildItem .\logs\*.txt | Get-Content -Raw |
+    Get-StructuredData -DataConfig $config |
+    ConvertFrom-Json
 ```
 
 ---
