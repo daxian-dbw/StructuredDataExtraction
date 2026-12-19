@@ -60,7 +60,7 @@ public class StructuredDataConfig
     }
 }
 
-[Cmdlet(VerbsCommon.Set, "StructuredDataConfig", DefaultParameterSetName = SchemaTextSet)]
+[Cmdlet(VerbsCommon.New, "StructuredDataConfig", DefaultParameterSetName = SchemaTextSet)]
 public class SetStructuredDataConfigCommand : PSCmdlet
 {
     private const string SchemaTextSet = nameof(Schema);
