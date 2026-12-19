@@ -132,6 +132,61 @@ function Invoke-Extract {
 
 <#
 .SYNOPSIS
+    Creates a configuration for extracting CLI metadata with the bundled schema.
+
+.DESCRIPTION
+    Returns a fresh StructuredDataConfig with the same schema and defaults used
+    by Invoke-CLIMetadataExtraction. Pass it to Get-StructuredData with -DataConfig.
+    You can change its SystemPrompt without affecting other configurations.
+
+.PARAMETER Prompt
+    Replaces the bundled extraction prompt. When supplied, the bundled prompt
+    file is not needed.
+
+.OUTPUTS
+    llm_lib.StructuredDataConfig
+
+.EXAMPLE
+    $config = New-CLIDataConfig
+    $config.SystemPrompt = 'Extract options and subcommands from this usage synopsis.'
+    Get-StructuredData -InputText $helpText -DataConfig $config
+
+.EXAMPLE
+    $prompt = Get-Content .\git-prompt.md -Raw
+    $config = New-CLIDataConfig -Prompt $prompt
+#>
+function New-CLIDataConfig {
+    [CmdletBinding()]
+    [OutputType([llm_lib.StructuredDataConfig])]
+    param(
+        [Parameter()]
+        [ValidateNotNullOrEmpty()]
+        [string]$Prompt
+    )
+
+    $schemaFile = Join-Path $PSScriptRoot 'assets\cli-command-schema.json'
+    if (-not (Test-Path -LiteralPath $schemaFile -PathType Leaf)) {
+        throw "CLI schema not found at '$schemaFile'."
+    }
+
+    if (-not $Prompt) {
+        $promptFile = Join-Path $PSScriptRoot 'assets\cli-command-prompt.md'
+        if (-not (Test-Path -LiteralPath $promptFile -PathType Leaf)) {
+            throw "CLI prompt not found at '$promptFile'."
+        }
+
+        $Prompt = Get-Content -LiteralPath $promptFile -Raw -ErrorAction Stop
+    }
+
+    New-StructuredDataConfig `
+        -SchemaFile $schemaFile `
+        -SchemaName 'cli-command-schema' `
+        -SchemaDescription 'JSON schema for CLI command metadata extraction' `
+        -Prompt $Prompt
+}
+
+<#
+.SYNOPSIS
     Recursively extracts CLI command metadata to structured JSON files.
 
 .DESCRIPTION
@@ -158,13 +213,13 @@ function Invoke-Extract {
     Root directory where the metadata folder for this tool will be created.
 
 .PARAMETER DataConfig
-    A StructuredDataConfig object from Set-StructuredDataConfig. If omitted, the
-    built-in CLI command schema (schema\cli-command-schema.json) is used.
+    A StructuredDataConfig object from New-CLIDataConfig or New-StructuredDataConfig.
+    If omitted, the bundled CLI command schema is used.
 
 .PARAMETER CustomPrompt
     Replaces the bundled extraction prompt while retaining the built-in CLI command
     schema. Cannot be combined with DataConfig. If omitted, the bundled prompt is
-    used. The bundled prompt file must exist even when a custom prompt is supplied.
+    used.
 
 .PARAMETER MaxDepth
     Maximum subcommand recursion depth. Default: 10.
@@ -192,7 +247,7 @@ function Invoke-Extract {
 
 .EXAMPLE
     # Use a custom DataConfig
-    $config = Set-StructuredDataConfig -SchemaFile .\schema\cli-command-schema.json `
+    $config = New-StructuredDataConfig -SchemaFile .\schema\cli-command-schema.json `
                                        -Prompt 'Focus on extracting all option aliases.'
     Invoke-CLIMetadataExtraction -ToolName az -OutputDir .\metadata -DataConfig $config
 
@@ -238,23 +293,12 @@ function Invoke-CLIMetadataExtraction {
         $HelpFlag = ([IO.Path]::GetFileNameWithoutExtension($ToolName) -eq 'git') ? '-h' : '--help'
     }
 
-    # Build a default DataConfig from the bundled CLI schema if none was supplied
     if (-not $DataConfig) {
-        $schemaFile = Join-Path $PSScriptRoot 'assets\cli-command-schema.json'
-        $promptFile = Join-Path $PSScriptRoot 'assets\cli-command-prompt.md'
-
-        if (-not (Test-Path $schemaFile)) {
-            throw "CLI schema not found at '$schemaFile'. Provide -DataConfig explicitly."
-        } elseif (-not (Test-Path $promptFile)) {
-            throw "CLI prompt not found at '$promptFile'. Provide -DataConfig explicitly."
+        $DataConfig = if ($CustomPrompt) {
+            New-CLIDataConfig -Prompt $CustomPrompt
+        } else {
+            New-CLIDataConfig
         }
-
-        $prompt = $CustomPrompt ? $CustomPrompt : (Get-Content -Path $promptFile -Raw)
-        $DataConfig = Set-StructuredDataConfig `
-            -SchemaFile $schemaFile `
-            -SchemaName 'cli-command-schema' `
-            -SchemaDescription 'JSON schema for CLI command metadata extraction' `
-            -Prompt $prompt
     }
 
     # Resolve OutputDir to an absolute path so relative paths survive recursion

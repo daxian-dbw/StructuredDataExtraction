@@ -32,8 +32,9 @@ Import-Module .\out\StructuredDataExtraction
 |---------|---------|
 | `Set-AIEndpoint` | Configure the AI endpoint, model, and API key. |
 | `Get-AIEndpoint` | Inspect the current endpoint configuration. |
-| `Set-StructuredDataConfig` | Create a reusable schema and prompt configuration. |
+| `New-StructuredDataConfig` | Create a reusable schema and prompt configuration. |
 | `Get-StructuredData` | Extract structured JSON from text. |
+| `New-CLIDataConfig` | Create a reusable configuration with the bundled CLI schema. |
 | `Invoke-CLIMetadataExtraction` | Recursively extract CLI help into hierarchical JSON metadata. |
 | `New-CLICompleter` | Generate resources for lazy-loaded CLI completion. |
 | `Use-CLIMetadata` | Register CLI completion immediately in the current session. |
@@ -157,7 +158,7 @@ This registers the completer for the current session only. Metadata is still rea
 |-----------|-------------|
 | `-ToolName` | CLI to invoke. Prefer its command name, such as `winget`, `az`, or `git`. Required. |
 | `-OutputDir` | Parent directory for the tool's metadata folder. Required. |
-| `-DataConfig` | Custom configuration from `Set-StructuredDataConfig`. Otherwise the bundled CLI schema and prompt are used. |
+| `-DataConfig` | Configuration from `New-CLIDataConfig` or `New-StructuredDataConfig`. Otherwise the bundled CLI schema and prompt are used. |
 | `-CustomPrompt` | Replace the bundled prompt while retaining the built-in schema. Cannot be combined with `-DataConfig`. |
 | `-MaxDepth` | Number of subcommand levels below the root to extract. Default: `10`; allowed range: `1`–`50`. |
 | `-HelpFlag` | Help argument used for every command. Defaults to `-h` for Git and `--help` for other tools. |
@@ -203,7 +204,7 @@ Invoke-CLIMetadataExtraction -ToolName winget -OutputDir .\metadata -CustomPromp
 For full schema and prompt control:
 
 ```powershell
-$config = Set-StructuredDataConfig `
+$config = New-StructuredDataConfig `
     -SchemaFile .\schema\cli-command-schema.json `
     -Prompt 'Extract all options, aliases, subcommands, and explicitly enumerated option values.'
 
@@ -290,11 +291,23 @@ Get-StructuredData -InputText $text -SchemaFile '.\schema\cli-command-schema.jso
 
 ### Mode 4 — Reusable config (recommended for batch processing)
 
-Use `Set-StructuredDataConfig` to build a `StructuredDataConfig` object once, then pass it via `-DataConfig` for every subsequent call. This avoids re-reading the schema file on every input and lets you customise the system prompt, schema name, and schema description once up front.
+For custom CLI help input, use `New-CLIDataConfig` to reuse the bundled CLI
+schema without finding the schema file yourself:
+
+```powershell
+$prompt = Get-Content .\git-prompt.md -Raw
+$config = New-CLIDataConfig -Prompt $prompt
+Get-StructuredData -InputText $helpText -DataConfig $config
+```
+
+Omit `-Prompt` to use the bundled prompt. Each call returns a fresh object, so
+you can also change `$config.SystemPrompt` after creating it.
+
+Use `New-StructuredDataConfig` to build a `StructuredDataConfig` object once, then pass it via `-DataConfig` for every subsequent call. This avoids re-reading the schema file on every input and lets you customise the system prompt, schema name, and schema description once up front.
 
 ```powershell
 # Build the config once
-$config = Set-StructuredDataConfig `
+$config = New-StructuredDataConfig `
     -SchemaFile '.\schema\cli-command-schema.json' `
     -SchemaName  'cli-command' `
     -Prompt 'Extract CLI options and subcommands according to the schema, including options listed under "Global Arguments".'
@@ -305,13 +318,13 @@ $helpTexts | ForEach-Object {
 }
 ```
 
-`Set-StructuredDataConfig` also accepts an inline schema string via `-Schema` instead of `-SchemaFile`:
+`New-StructuredDataConfig` also accepts an inline schema string via `-Schema` instead of `-SchemaFile`:
 
 ```powershell
-$config = Set-StructuredDataConfig -Schema $schema -Prompt "Use null for any field not mentioned."
+$config = New-StructuredDataConfig -Schema $schema -Prompt "Use null for any field not mentioned."
 ```
 
-**`Set-StructuredDataConfig` parameters**
+**`New-StructuredDataConfig` parameters**
 
 | Parameter            | Required    | Description                                                                       |
 |----------------------|-------------|-----------------------------------------------------------------------------------|
@@ -359,8 +372,9 @@ For lazy-loading issues, check that PowerShell is version 7.6 or later, `PSNativ
 Set-AIEndpoint   -Model <string> -ApiKey <securestring> [-BaseUrl <string>] [-PassThru]
 Get-AIEndpoint
 
-Set-StructuredDataConfig  -Schema <string>     [-Prompt <string>] [-SchemaName <string>] [-SchemaDescription <string>]
-Set-StructuredDataConfig  -SchemaFile <string> [-Prompt <string>] [-SchemaName <string>] [-SchemaDescription <string>]
+New-StructuredDataConfig  -Schema <string>     [-Prompt <string>] [-SchemaName <string>] [-SchemaDescription <string>]
+New-StructuredDataConfig  -SchemaFile <string> [-Prompt <string>] [-SchemaName <string>] [-SchemaDescription <string>]
+New-CLIDataConfig [-Prompt <string>]
 
 Get-StructuredData  -InputText <string>  -Prompt <string>                           # free-form JSON
 Get-StructuredData  -InputText <string>  -Schema <string>     [-Prompt <string>]    # inline schema
