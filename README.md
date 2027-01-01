@@ -8,6 +8,13 @@ This PowerShell module uses an AI model to extract structured JSON data from uns
 
 AI is used during extraction, not during tab completion. Completion runs locally against the generated metadata.
 
+For CLIs whose help mixes command levels or needs multiple sources, use the
+[CLI completion metadata agent skill](.github/skills/cli-completion-metadata/SKILL.md)
+as an alternative to the extraction cmdlet. It emits the same JSON layout and
+verifies command and flag coverage against a separate evidence inventory, with an
+installed-help verifier for `git remote`. For example, ask your agent to
+“Generate and verify metadata for the `git remote` subtree under `metadata/git/remote`.”
+
 ## Requirements
 
 - PowerShell 7.4 or later for extraction and current-session completion.
@@ -141,6 +148,8 @@ You do not need an AI endpoint configured for completion, and you do not need to
 - Description tooltips for options and subcommands.
 
 The completer does not generate dynamic values for arbitrary arguments. Coverage and accuracy depend on the CLI help and the extracted metadata; review AI-generated metadata before relying on it.
+
+**Known limitations:** The skill omits a lone `-` and spellings beginning with `/` or `+` from generated JSON, while retaining supported aliases such as `-l` and `--login`. The bundled PowerShell completer does not complete values that must be attached with `=`, such as `git remote add --mirror=fetch`. Type those values manually.
 
 ### Try completion in the current session
 
